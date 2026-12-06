@@ -17,14 +17,22 @@ vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url", () => ({
 import {
   createDocxFromPdfPages,
   createXlsxFromPdfPages,
+  readPdfLayoutPages,
   readPdfTextPages,
 } from "../utils/browserPdfConversions";
 import { validateBrowserPdf } from "../utils/pdfFileValidation";
 
-function createTextItem(str: string, x: number, y: number, width: number) {
+function createTextItem(
+  str: string,
+  x: number,
+  y: number,
+  width: number,
+  fontName = "Arial",
+) {
   return {
     str,
     width,
+    fontName,
     transform: [10, 0, 0, 10, x, y],
   };
 }
@@ -101,16 +109,50 @@ describe("browser PDF conversions", () => {
     expect(firstPage.cleanup).toHaveBeenCalledOnce();
   });
 
-  it("creates a DOCX with extracted text and page breaks", async () => {
-    const blob = await createDocxFromPdfPages([
-      [["Name", "Score"], ["A&B", "9"]],
-      [["Next page"]],
-    ]);
+  it("preserves aligned table rows, font emphasis, and page breaks in DOCX", async () => {
+    const firstPage = {
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [
+          createTextItem("Name", 10, 100, 30, "Arial-Bold"),
+          createTextItem("Score", 100, 100, 30, "Arial-Bold"),
+          createTextItem("A&B", 10, 80, 20),
+          createTextItem("9", 100, 80, 8),
+        ],
+        styles: {
+          "Arial-Bold": { fontFamily: "Arial" },
+          Arial: { fontFamily: "Arial" },
+        },
+      }),
+      cleanup: vi.fn(),
+    };
+    const secondPage = {
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [createTextItem("Next page", 10, 100, 60)],
+        styles: { Arial: { fontFamily: "Arial" } },
+      }),
+      cleanup: vi.fn(),
+    };
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: vi.fn()
+          .mockResolvedValueOnce(firstPage)
+          .mockResolvedValueOnce(secondPage),
+      }),
+      destroy: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const pages = await readPdfLayoutPages(
+      new File(["local pdf bytes"], "report.pdf", { type: "application/pdf" }),
+    );
+    const blob = await createDocxFromPdfPages(pages);
     const archive = await JSZip.loadAsync(blob);
     const documentXml = await archive.file("word/document.xml")?.async("text");
 
     expect(documentXml).toContain("Name");
     expect(documentXml).toContain("A&amp;B");
+    expect(documentXml.match(/<w:tbl>/g)).toHaveLength(1);
+    expect(documentXml).toContain("<w:b/>");
     expect(documentXml).toContain('w:type="page"');
   });
 

@@ -42,11 +42,11 @@ function PdfDocx() {
     setLoading(true);
     const loadingId = toastLoading("Reading PDF and creating your Word document...");
     try {
-      const { createDocxFromPdfPages, readPdfTextPages } = await import(
+      const { createDocxFromPdfPages, readPdfLayoutPages } = await import(
         "../utils/browserPdfConversions"
       );
       const { downloadDocument } = await import("../utils/browserDocuments");
-      const pages = await readPdfTextPages(file);
+      const pages = await readPdfLayoutPages(file);
       const blob = await createDocxFromPdfPages(pages);
       const downloadName = file.name.replace(/\.pdf$/i, ".docx");
       const downloadUrl = downloadDocument(blob, downloadName);
@@ -76,8 +76,9 @@ function PdfDocx() {
       </h1>
 
       <p className="text-gray-800 text-sm mb-8 -mt-6">
-        Converts selectable text from PDFs in your browser. Scanned PDFs are not
-        supported; document layout may differ from the original.
+        Converts selectable text and aligned tables from PDFs in your browser.
+        Scanned PDFs are not supported; complex layouts may differ from the
+        original.
       </p>
 
       <form onSubmit={handleSubmit} className="w-full flex flex-col items-center">

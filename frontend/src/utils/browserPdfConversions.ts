@@ -1,4 +1,15 @@
-import { Document, PageBreak, Packer, Paragraph } from "docx";
+import {
+  BorderStyle,
+  Document,
+  PageBreak,
+  Packer,
+  Paragraph,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun,
+  WidthType,
+} from "docx";
 import JSZip from "jszip";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf";
 import pdfWorker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
@@ -7,18 +18,38 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 export type PdfTextPage = string[][];
 
-interface PositionedText {
+export interface PdfTextRun {
   text: string;
+  fontSize: number;
+  fontFamily?: string;
+  bold: boolean;
+  italics: boolean;
+}
+
+export interface PdfTextCell {
+  x: number;
+  runs: PdfTextRun[];
+}
+
+export interface PdfTextLine {
+  y: number;
+  fontSize: number;
+  cells: PdfTextCell[];
+}
+
+export type PdfLayoutPage = PdfTextLine[];
+
+interface PositionedText extends PdfTextRun {
   x: number;
   y: number;
   width: number;
-  fontSize: number;
 }
 
 interface PdfTextItem {
   str: string;
   transform: number[];
   width: number;
+  fontName?: string;
 }
 
 function isPdfTextItem(item: unknown): item is PdfTextItem {
@@ -31,19 +62,31 @@ function isPdfTextItem(item: unknown): item is PdfTextItem {
   );
 }
 
-function buildRows(items: readonly unknown[]): PdfTextPage {
+function buildLayoutLines(
+  items: readonly unknown[],
+  styles: Record<string, { fontFamily?: string }>,
+): PdfLayoutPage {
   const positionedItems: PositionedText[] = items
     .filter(isPdfTextItem)
-    .map((item) => ({
-      text: item.str.trim(),
-      x: item.transform[4] ?? 0,
-      y: item.transform[5] ?? 0,
-      width: item.width,
-      fontSize: Math.max(
-        1,
-        Math.hypot(item.transform[2] ?? 0, item.transform[3] ?? 0),
-      ),
-    }))
+    .map((item) => {
+      const fontName = item.fontName ?? "";
+      const fontFamily = styles[fontName]?.fontFamily;
+      const fontTraits = `${fontName} ${fontFamily ?? ""}`;
+      const fontSize =
+        Math.hypot(item.transform[0] ?? 0, item.transform[1] ?? 0) ||
+        Math.hypot(item.transform[2] ?? 0, item.transform[3] ?? 0);
+
+      return {
+        text: item.str.trim(),
+        x: item.transform[4] ?? 0,
+        y: item.transform[5] ?? 0,
+        width: item.width,
+        fontSize: Math.max(1, fontSize),
+        fontFamily,
+        bold: /(bold|black|heavy|demi|semibold)/i.test(fontTraits),
+        italics: /(italic|oblique)/i.test(fontTraits),
+      };
+    })
     .filter((item) => item.text.length > 0)
     .sort((left, right) => right.y - left.y || left.x - right.x);
 
@@ -58,8 +101,8 @@ function buildRows(items: readonly unknown[]): PdfTextPage {
     }
   }
 
-  return lines.map(({ items: lineItems }) => {
-    const cells = [""];
+  return lines.map(({ y, items: lineItems }) => {
+    const cells: PdfTextCell[] = [];
     let previousItem: PositionedText | undefined;
 
     for (const item of lineItems.sort((left, right) => left.x - right.x)) {
@@ -67,22 +110,36 @@ function buildRows(items: readonly unknown[]): PdfTextPage {
         ? item.x - previousItem.x - previousItem.width
         : 0;
       const columnGap = Math.max(14, item.fontSize * 1.4);
-      if (previousItem && gap > columnGap) {
-        cells.push(item.text);
+      if (!previousItem || gap > columnGap) {
+        cells.push({
+          x: item.x,
+          runs: [{ ...item, text: item.text }],
+        });
       } else {
-        const space = previousItem && gap > Math.max(1, item.fontSize * 0.15)
-          ? " "
-          : "";
-        cells[cells.length - 1] += `${space}${item.text}`;
+        const space =
+          gap > Math.max(1, item.fontSize * 0.15) ? " " : "";
+        cells[cells.length - 1].runs.push({
+          ...item,
+          text: `${space}${item.text}`,
+        });
       }
       previousItem = item;
     }
 
-    return cells.map((cell) => cell.trim()).filter(Boolean);
-  }).filter((row) => row.length > 0);
+    const fontSize = lineItems[0]?.fontSize ?? 12;
+    return { y, fontSize, cells };
+  });
 }
 
-export async function readPdfTextPages(file: File): Promise<PdfTextPage[]> {
+function getCellText(cell: PdfTextCell): string {
+  return cell.runs.map((run) => run.text).join("").trim();
+}
+
+function getLineCells(line: PdfTextLine): string[] {
+  return line.cells.map(getCellText).filter(Boolean);
+}
+
+async function extractPdfLayoutPages(file: File): Promise<PdfLayoutPage[]> {
   const loadingTask = pdfjsLib.getDocument({
     data: await file.arrayBuffer(),
     verbosity: 0,
@@ -90,19 +147,13 @@ export async function readPdfTextPages(file: File): Promise<PdfTextPage[]> {
 
   try {
     const pdf = await loadingTask.promise;
-    const pages: PdfTextPage[] = [];
+    const pages: PdfLayoutPage[] = [];
 
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       const page = await pdf.getPage(pageNumber);
       const content = await page.getTextContent();
-      pages.push(buildRows(content.items));
+      pages.push(buildLayoutLines(content.items, content.styles ?? {}));
       page.cleanup();
-    }
-
-    if (!pages.some((page) => page.length > 0)) {
-      throw new Error(
-        "No selectable text was found. Scanned PDFs are not supported.",
-      );
     }
 
     return pages;
@@ -111,21 +162,135 @@ export async function readPdfTextPages(file: File): Promise<PdfTextPage[]> {
   }
 }
 
+function ensureSelectableText(pages: PdfLayoutPage[]): void {
+  if (!pages.some((page) => page.some((line) => getLineCells(line).length > 0))) {
+    throw new Error(
+      "No selectable text was found. Scanned PDFs are not supported.",
+    );
+  }
+}
+
+export async function readPdfLayoutPages(file: File): Promise<PdfLayoutPage[]> {
+  const pages = await extractPdfLayoutPages(file);
+  ensureSelectableText(pages);
+  return pages;
+}
+
+export async function readPdfTextPages(file: File): Promise<PdfTextPage[]> {
+  const pages = await readPdfLayoutPages(file);
+  return pages.map((page) => page.map(getLineCells).filter((row) => row.length));
+}
+
+function makeDocxTextRuns(runs: PdfTextRun[]): TextRun[] {
+  return runs.map(
+    (run) =>
+      new TextRun({
+        text: run.text,
+        font: run.fontFamily,
+        size: Math.max(12, Math.round(run.fontSize * 2)),
+        bold: run.bold || undefined,
+        italics: run.italics || undefined,
+      }),
+  );
+}
+
+function makeDocxParagraph(line: PdfTextLine): Paragraph {
+  const runs = line.cells.flatMap((cell, cellIndex) => [
+    ...(cellIndex > 0 ? [new TextRun({ text: "    " })] : []),
+    ...makeDocxTextRuns(cell.runs),
+  ]);
+  return new Paragraph({ children: runs, spacing: { after: 100 } });
+}
+
+function isAlignedWith(
+  firstLine: PdfTextLine,
+  candidate: PdfTextLine,
+): boolean {
+  return (
+    candidate.cells.length === firstLine.cells.length &&
+    candidate.cells.every(
+      (cell, index) =>
+        Math.abs(cell.x - firstLine.cells[index].x) <= 14,
+    )
+  );
+}
+
+function makeDocxTable(lines: PdfTextLine[]): Table {
+  const columnCount = lines[0].cells.length;
+  const border = { style: BorderStyle.SINGLE, size: 4, color: "D1D5DB" };
+  const rows = lines.map(
+    (line, rowIndex) =>
+      new TableRow({
+        tableHeader: rowIndex === 0,
+        children: line.cells.map(
+          (cell) =>
+            new TableCell({
+              width: {
+                size: 100 / columnCount,
+                type: WidthType.PERCENTAGE,
+              },
+              children: [
+                new Paragraph({ children: makeDocxTextRuns(cell.runs) }),
+              ],
+            }),
+        ),
+      }),
+  );
+
+  return new Table({
+    rows,
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: border,
+      bottom: border,
+      left: border,
+      right: border,
+      insideHorizontal: border,
+      insideVertical: border,
+    },
+  });
+}
+
 export async function createDocxFromPdfPages(
-  pages: PdfTextPage[],
+  pages: PdfLayoutPage[],
 ): Promise<Blob> {
-  const paragraphs: Paragraph[] = [];
+  const children: Array<Paragraph | Table> = [];
 
   pages.forEach((rows, pageIndex) => {
     if (pageIndex > 0) {
-      paragraphs.push(new Paragraph({ children: [new PageBreak()] }));
+      children.push(new Paragraph({ children: [new PageBreak()] }));
     }
-    rows.forEach((row) => {
-      paragraphs.push(new Paragraph({ text: row.join("    ") }));
-    });
+
+    let lineIndex = 0;
+    while (lineIndex < rows.length) {
+      const line = rows[lineIndex];
+      if (line.cells.length < 2) {
+        children.push(makeDocxParagraph(line));
+        lineIndex += 1;
+        continue;
+      }
+
+      let tableEnd = lineIndex + 1;
+      while (
+        tableEnd < rows.length &&
+        isAlignedWith(line, rows[tableEnd]) &&
+        rows[tableEnd - 1].y - rows[tableEnd].y <=
+          Math.max(line.fontSize * 2.5, 24)
+      ) {
+        tableEnd += 1;
+      }
+
+      if (tableEnd - lineIndex > 1 || line.cells.length > 2) {
+        children.push(makeDocxTable(rows.slice(lineIndex, tableEnd)));
+        lineIndex = tableEnd;
+      } else {
+        children.push(makeDocxParagraph(line));
+        lineIndex += 1;
+      }
+    }
   });
 
-  const document = new Document({ sections: [{ children: paragraphs }] });
+  const document = new Document({ sections: [{ children }] });
   return Packer.toBlob(document);
 }
 
