@@ -1,29 +1,19 @@
-import { useCallback } from "react";
+import { useCallback, type FormEvent } from "react";
 import { useFileUpload } from "../hooks/useFileUpload";
 import FileUploadArea from "../components/FileUploadArea";
 import { FileText } from "lucide-react";
-import { toastError, toastSuccess, toastLoading, toastDismiss, parseApiError } from "../utils/toast";
+import {
+  toastDismiss,
+  toastError,
+  toastLoading,
+  toastSuccess,
+} from "../utils/toast";
 import { useHistory } from "../context/history-context";
-
-const BACKEND_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { validateBrowserPdf } from "../utils/pdfFileValidation";
 
 function PdfDocx() {
-
   const { addToHistory } = useHistory();
-  const validateFile = useCallback(async (selectedFile: any) => {
-    if (selectedFile && selectedFile.type === "application/pdf") {
-      return {
-        isValid: true,
-        message: `File "${selectedFile.name}" selected (${(
-          selectedFile.size / 1024
-        ).toFixed(1)} KB)`,
-      };
-    }
-    return {
-      isValid: false,
-      message: "Please select a valid PDF file.",
-    };
-  }, []);
+  const validateFile = useCallback(validateBrowserPdf, []);
 
   const {
     file,
@@ -42,54 +32,39 @@ function PdfDocx() {
     previewUrl,
   } = useFileUpload(validateFile);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!file) {
       toastError("Please select a PDF file first.");
       return;
     }
 
     setLoading(true);
-    const loadingId = toastLoading(`Converting "${file.name}" to Word...`);
-    const formData = new FormData();
-    formData.append("file", file);
-
+    const loadingId = toastLoading("Reading PDF and creating your Word document...");
     try {
-      const response = await fetch(`${BACKEND_URL}/convertDocx`, {
-        method: "POST",
-        body: formData,
+      const { createDocxFromPdfPages, readPdfTextPages } = await import(
+        "../utils/browserPdfConversions"
+      );
+      const { downloadDocument } = await import("../utils/browserDocuments");
+      const pages = await readPdfTextPages(file);
+      const blob = await createDocxFromPdfPages(pages);
+      const downloadName = file.name.replace(/\.pdf$/i, ".docx");
+      const downloadUrl = downloadDocument(blob, downloadName);
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+
+      addToHistory({
+        fileName: file.name,
+        conversionType: "PDF to Word",
+        downloadUrl: URL.createObjectURL(blob),
+        downloadName,
       });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        const downloadName = file.name.replace(/\.pdf$/i, ".docx");
-        a.download = downloadName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        window.URL.revokeObjectURL(url);
-        toastDismiss(loadingId);
-        toastSuccess("Your Word document has been downloaded!");
-
-        const historyUrl = window.URL.createObjectURL(blob);
-        addToHistory({
-          fileName: file.name,
-          conversionType: "PDF to Word",
-          downloadUrl: historyUrl,
-          downloadName: downloadName,
-        });
-      } else {
-        const errorMsg = await parseApiError(null, response);
-        toastDismiss(loadingId);
-        toastError(`Conversion failed: ${errorMsg}`);
-      }
+      toastSuccess("Your Word document has been downloaded!");
     } catch (error) {
-      toastDismiss(loadingId);
-      toastError(await parseApiError(error));
+      toastError(
+        error instanceof Error ? error.message : "Failed to convert this PDF.",
+      );
     } finally {
+      toastDismiss(loadingId);
       setLoading(false);
     }
   };
@@ -101,7 +76,8 @@ function PdfDocx() {
       </h1>
 
       <p className="text-gray-800 text-sm mb-8 -mt-6">
-        Text-based PDFs only. Scanned PDFs are not supported.
+        Converts selectable text from PDFs in your browser. Scanned PDFs are not
+        supported; document layout may differ from the original.
       </p>
 
       <form onSubmit={handleSubmit} className="w-full flex flex-col items-center">
@@ -117,11 +93,11 @@ function PdfDocx() {
           handleDragLeave={handleDragLeave}
           handleDrop={handleDrop}
           handleAreaClick={handleAreaClick}
-          accept="application/pdf"
+          accept=".pdf,application/pdf"
           inputId="pdf-docx-input"
           defaultIcon={<FileText className="w-16 h-16" />}
-          defaultText="Upload a PDF to convert"
-          supportText="Converts text-based PDFs to .docx"
+          defaultText="Select a PDF to convert"
+          supportText="Text-based PDFs up to 50 MB; processed on your device"
           previewUrl={previewUrl}
         />
 

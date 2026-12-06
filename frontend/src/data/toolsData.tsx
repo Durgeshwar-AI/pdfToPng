@@ -384,7 +384,7 @@ const tools = [
     name: "DOCX to PDF",
     category: "Conversion Tools",
     icon: <FileText />,
-    description: "Convert .docx files to PDF using the server",
+    description: "Convert .docx files to PDF directly in your browser.",
     path: "/docx-to-pdf",
     gradient: "from-sky-500/10 to-indigo-500/10",
     iconGradient: "from-sky-500 to-indigo-500",
@@ -460,7 +460,7 @@ const tools = [
     category: "Conversion Tools",
     icon: <FileText />,
     description:
-      "Convert text-based PDF documents into editable Word (.docx) files.",
+      "Convert selectable text in PDF documents into editable Word (.docx) files in your browser.",
     path: "/pdf-to-word",
     gradient: "from-blue-500/10 to-sky-500/10",
     iconGradient: "from-blue-500 to-sky-500",
@@ -471,7 +471,7 @@ const tools = [
     category: "Conversion Tools",
     icon: <FileSpreadsheet />,
     description:
-      "Extract tabular data from PDF documents into editable Excel (.xlsx) spreadsheets.",
+      "Extract text and aligned table data from PDF documents into Excel (.xlsx) in your browser.",
     path: "/pdf-to-excel",
     gradient: "from-green-500/10 to-emerald-500/10",
     iconGradient: "from-green-500 to-emerald-500",

@@ -5,21 +5,23 @@ import { Lock, Zap, HardDrive } from "lucide-react";
 const features = [
   {
     icon: <Lock className="w-7 h-7 text-blue-600" />,
-    title: "100% Private",
+    title: "Browser-Based Processing",
     description:
-      "Privacy-first: files are not persistently stored. Processing happens locally when possible; any server-side work is transient and never retained.",
+      "Every tool processes files locally in your browser—no server uploads are needed.",
     gradient: "from-cyan-500 to-blue-500",
   },
   {
     icon: <Zap className="w-7 h-7 text-orange-500" />,
-    title: "Lightning Fast",
-    description: "Instant conversions with no waiting for uploads or downloads",
+    title: "Private by Design",
+    description:
+      "Your files stay on your device and are not sent to a server or stored online.",
     gradient: "from-amber-500 to-orange-500",
   },
   {
     icon: <HardDrive className="w-7 h-7 text-teal-500" />,
-    title: "No Storage Limits",
-    description: "We do not persist user files — no data storage at any cost.",
+    title: "Free & No Sign-Up",
+    description:
+      "Choose a tool, process your file, and download the result without creating an account.",
     gradient: "from-emerald-500 to-teal-500",
   },
 ];

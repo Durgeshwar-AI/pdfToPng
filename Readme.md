@@ -98,6 +98,8 @@ The following tools process files entirely on the user's device and do not call 
 - Image Compressor
 - Image Upscaling
 
+PDF to Word and PDF to Excel use PDF.js in the browser to extract selectable text; scanned PDFs are not supported, and Word layout or Excel column alignment may differ from the original.
+
 PDF Info and all other tools currently run in the browser, including Scanned PDF OCR, PDF to PNG, batch PDF to PNG, PDF merge, PDF split, PDF reorder, PDF rotate & flip, image format conversions, image rotate & flip, image-to-PDF, and browser-only utilities. PDF Info reads the selected file locally with PDF.js and does not upload it to the Flask API. The badge shown on each tool card is the source of truth for the current processing location.
 
 ---

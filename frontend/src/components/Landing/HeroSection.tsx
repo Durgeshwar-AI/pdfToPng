@@ -10,7 +10,7 @@ const HeroSection = () => {
       <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white dark:bg-gray-800 shadow-sm border border-slate-200 dark:border-gray-700 mb-8 animate-fade-in-up">
         <Shield className="w-4 h-4 text-emerald-500" />
         <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
-          Privacy-First — Files Are Not Stored
+          Privacy-First — Browser Based
         </span>
       </div>
 
@@ -24,10 +24,9 @@ const HeroSection = () => {
 
       <p className="text-xl md:text-2xl text-slate-600 dark:text-slate-300 mb-10 max-w-3xl mx-auto leading-relaxed animate-fade-in-up animation-delay-400">
         Convert, optimize, and edit your files with privacy as a priority. Tools
-        run locally when possible; for operations that require a server, files
-        are sent only transiently and are not stored.
+        run locally.
         <span className="block text-lg text-slate-500 mt-2 font-medium">
-          No storage. No data leaks. Fast, private tools.
+          No server. No data leaks. Fast, private tools.
         </span>
       </p>
 
@@ -52,8 +51,8 @@ const HeroSection = () => {
 
       <div className="mt-16 flex flex-wrap justify-center gap-8 text-sm font-medium text-slate-500 dark:text-slate-400">
         {[
-          "No persistent storage",
-          "Client-side by default",
+          "No server",
+          "Client-side",
           "Open source & auditable",
         ].map((text, i) => (
           <div key={i} className="flex items-center gap-2">

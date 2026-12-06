@@ -5,7 +5,10 @@ import App from "../App";
 import { HistoryProvider } from "../context/HistoryContext";
 import { ThemeProvider } from "../context/ThemeContext";
 
-export const expectToolRouteToRender = async (path: string) => {
+export const expectToolRouteToRender = async (
+  path: string,
+  expectedHeading?: string,
+) => {
   render(
     <ThemeProvider>
       <MemoryRouter initialEntries={[path]}>
@@ -17,7 +20,9 @@ export const expectToolRouteToRender = async (path: string) => {
   );
 
   await waitFor(() => {
-    const heading = screen.getByRole("heading", { level: 1 });
+    const heading = expectedHeading
+      ? screen.getByRole("heading", { level: 1, name: expectedHeading })
+      : screen.getByRole("heading", { level: 1 });
     expect(heading).toBeInTheDocument();
     expect(heading).not.toHaveTextContent("Loading");
   });
