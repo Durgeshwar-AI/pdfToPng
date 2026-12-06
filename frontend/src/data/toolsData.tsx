@@ -343,7 +343,7 @@ const tools = [
     category: "Utilities",
     icon: <Info />,
     description:
-      "Inspect basic image metadata and strip metadata locally in your browser.",
+      "Inspect EXIF, GPS, XMP, IPTC, and supported image tags. Clean static JPEG, PNG, and WebP files locally to PNG.",
     path: "/image-metadata",
     gradient: "from-violet-500/10 to-purple-500/10",
     iconGradient: "from-violet-500 to-purple-500",
