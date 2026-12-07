@@ -181,8 +181,8 @@ const toolSeo: Record<string, { description: string; keywords: string }> = {
     keywords: "change image DPI, image resolution for printing, DPI converter, print image size",
   },
   "image-metadata": {
-    description: "Inspect EXIF, GPS, XMP, IPTC, and supported image tags. Clean static JPEG, PNG, and WebP images locally in your browser.",
-    keywords: "image metadata viewer, remove image metadata, EXIF remover, image properties",
+    description: "Inspect EXIF and GPS metadata from HEIC/HEIF, JPEG, PNG, and other images, plus supported XMP/IPTC tags. Clean supported still images locally in your browser.",
+    keywords: "HEIC EXIF viewer, HEIF metadata viewer, remove image metadata, GPS metadata, EXIF remover",
   },
   "image-to-base64": {
     description: "Convert images into Base64 data URIs for embedding in HTML, CSS, JSON, and web projects.",

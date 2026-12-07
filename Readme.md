@@ -33,7 +33,7 @@ This project is a comprehensive full‑stack web app for doing simple, local fil
 - Convert to grayscale
 - Convert image DPI for print-ready output
 - Add watermarks to images
-- View EXIF, GPS, XMP, IPTC and supported image tags; clean static JPEG, PNG and WebP images locally to PNG
+- View EXIF/GPS from HEIC/HEIF and other images; clean supported still HEIC/HEIF, JPEG, PNG and WebP images locally to PNG
 - Extract text from images (OCR)
 - Convert images to Base64
 - Convert multiple images into a single PDF (with custom page sizes, margins, and image rotation)

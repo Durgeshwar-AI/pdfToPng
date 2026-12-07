@@ -264,7 +264,7 @@ export default function ImageMetadata() {
   return (
     <ToolPageTemplate
       title="Metadata Viewer"
-      accept="image/*"
+      accept="image/*,.heic,.heif"
       validateFile={validateFile}
       onSubmit={handleViewMetadata}
       onClear={handleClear}
@@ -276,7 +276,7 @@ export default function ImageMetadata() {
       inputId="metadata-input"
       defaultIcon={<Info className="h-16 w-16" />}
       defaultText="Choose image file or drag & drop here"
-      supportText="View supported EXIF, GPS, XMP, IPTC, and image tags. Clean static JPEG, PNG, or WebP images locally to PNG; animated images are not flattened."
+      supportText="View EXIF/GPS from HEIC/HEIF and other images. Clean supported still HEIC/HEIF, JPEG, PNG, or WebP images locally to PNG. Image sequences are rejected to prevent frame loss."
     />
   );
 }

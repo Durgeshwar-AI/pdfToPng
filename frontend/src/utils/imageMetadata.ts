@@ -235,7 +235,77 @@ export async function removePngMetadataChunks(blob: Blob): Promise<Blob> {
   return new Blob([output], { type: "image/png" });
 }
 
+function heifFormat(file: File): boolean {
+  const type = file.type.toLowerCase();
+  const name = file.name.toLowerCase();
+  return (
+    type === "image/heic" ||
+    type === "image/heif" ||
+    type === "image/heic-sequence" ||
+    type === "image/heif-sequence" ||
+    /\.(heic|heif)$/.test(name)
+  );
+}
+
+function isHeifImageSequence(bytes: Uint8Array): boolean {
+  if (
+    bytes.length < 16 ||
+    String.fromCharCode(...bytes.subarray(4, 8)) !== "ftyp"
+  ) {
+    throw new Error("The HEIC/HEIF file has an invalid container header.");
+  }
+
+  const boxLength = new DataView(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.byteLength,
+  ).getUint32(0);
+  if (boxLength < 16 || boxLength > bytes.length) {
+    throw new Error("The HEIC/HEIF file has an invalid container header.");
+  }
+
+  const sequenceBrands = new Set(["hevc", "hevx", "hevm", "hevs", "msf1"]);
+  const majorBrand = String.fromCharCode(...bytes.subarray(8, 12));
+  if (sequenceBrands.has(majorBrand)) return true;
+  for (let offset = 16; offset + 4 <= boxLength; offset += 4) {
+    const brand = String.fromCharCode(...bytes.subarray(offset, offset + 4));
+    if (sequenceBrands.has(brand)) return true;
+  }
+  return false;
+}
+
+async function convertHeifToPng(file: File): Promise<Blob> {
+  const { default: heic2any } = await import("heic2any");
+  const converted = await heic2any({ blob: file, toType: "image/png" });
+  if (Array.isArray(converted)) {
+    if (converted.length !== 1) {
+      throw new Error(
+        "Multi-image HEIC/HEIF files cannot be cleaned without losing images.",
+      );
+    }
+    return converted[0];
+  }
+  return converted;
+}
+
 export async function stripImageMetadata(file: File): Promise<Blob> {
+  if (heifFormat(file)) {
+    const sourceBytes = new Uint8Array(await file.arrayBuffer());
+    if (
+      file.type.toLowerCase().endsWith("-sequence") ||
+      isHeifImageSequence(sourceBytes)
+    ) {
+      throw new Error(
+        "HEIC/HEIF image sequences cannot be cleaned without losing frames.",
+      );
+    }
+    const converted = await convertHeifToPng(file);
+    if (converted.type !== "image/png") {
+      throw new Error("The browser could not convert this HEIC/HEIF image to PNG.");
+    }
+    return removePngMetadataChunks(converted);
+  }
+
   const format = imageFormat(file);
   if (!format) {
     throw new Error(

@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   parse: vi.fn(),
   getImageDimensions: vi.fn(),
   renderImage: vi.fn(),
+  convertHeic: vi.fn(),
 }));
 
 vi.mock("exifr", () => ({
@@ -13,6 +14,10 @@ vi.mock("exifr", () => ({
 vi.mock("../utils/browserImage", () => ({
   getImageDimensions: mocks.getImageDimensions,
   renderImage: mocks.renderImage,
+}));
+
+vi.mock("heic2any", () => ({
+  default: mocks.convertHeic,
 }));
 
 import {
@@ -61,6 +66,19 @@ function readPngChunkTypes(bytes: Uint8Array): string[] {
   return types;
 }
 
+function makeHeif(...brands: string[]): File {
+  const boxLength = 16 + brands.length * 4;
+  const bytes = new Uint8Array(boxLength);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, boxLength);
+  bytes.set(new TextEncoder().encode("ftyp"), 4);
+  bytes.set(new TextEncoder().encode("heic"), 8);
+  brands.forEach((brand, index) => {
+    bytes.set(new TextEncoder().encode(brand), 16 + index * 4);
+  });
+  return new File([bytes.buffer], "camera.heic", { type: "image/heic" });
+}
+
 describe("image metadata utilities", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -103,6 +121,37 @@ describe("image metadata utilities", () => {
       "this browser could not decode the image",
     );
     expect(result.metadata.Make).toBe("Camera brand");
+  });
+
+  it("converts HEIC to a sanitized PNG for metadata removal", async () => {
+    const file = makeHeif("mif1");
+    mocks.convertHeic.mockResolvedValue(
+      makePng(
+        makeChunk("IHDR", new Uint8Array(13)),
+        makeChunk("eXIf", new Uint8Array([1])),
+        makeChunk("IDAT", new Uint8Array([2])),
+        makeChunk("IEND"),
+      ),
+    );
+
+    const cleaned = await stripImageMetadata(file);
+
+    expect(mocks.convertHeic).toHaveBeenCalledWith({
+      blob: file,
+      toType: "image/png",
+    });
+    expect(
+      readPngChunkTypes(new Uint8Array(await cleaned.arrayBuffer())),
+    ).toEqual(["IHDR", "IDAT", "IEND"]);
+  });
+
+  it("rejects HEIC sequences instead of silently dropping frames", async () => {
+    const file = makeHeif("mif1", "msf1");
+
+    await expect(stripImageMetadata(file)).rejects.toThrow(
+      "HEIC/HEIF image sequences cannot be cleaned without losing frames.",
+    );
+    expect(mocks.convertHeic).not.toHaveBeenCalled();
   });
 
   it("removes private and unknown ancillary PNG chunks but keeps image data", async () => {

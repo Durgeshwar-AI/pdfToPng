@@ -343,7 +343,7 @@ const tools = [
     category: "Utilities",
     icon: <Info />,
     description:
-      "Inspect EXIF, GPS, XMP, IPTC, and supported image tags. Clean static JPEG, PNG, and WebP files locally to PNG.",
+      "Inspect EXIF and GPS from HEIC/HEIF, JPEG, PNG and other images. Clean supported still images locally to PNG.",
     path: "/image-metadata",
     gradient: "from-violet-500/10 to-purple-500/10",
     iconGradient: "from-violet-500 to-purple-500",
