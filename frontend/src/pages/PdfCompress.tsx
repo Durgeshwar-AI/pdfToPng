@@ -1,27 +1,27 @@
 import { useCallback, useState } from "react";
 import ToolPageTemplate from "../components/ToolPageTemplate";
-import { FileText, Zap, Maximize, ShieldCheck } from "lucide-react";
+import { FileText, HardDrive } from "lucide-react";
 import { formatFileSize, calculateSavedPercentage } from "../utils/fileSizeFormatter";
-import { compressPdf, downloadBlob } from "../utils/browserPdf";
+import { compressPdfToTargetSize, downloadBlob } from "../utils/browserPdf";
 import { useHistory } from "../context/history-context";
 import { toastSuccess } from "../utils/toast";
 
 function PdfCompress() {
-  const [level, setLevel] = useState("medium");
-  const [originalSize, setOriginalSize] = useState(null);
-  const [convertedSize, setConvertedSize] = useState(null);
+  const [targetSizeKB, setTargetSizeKB] = useState("100");
+  const [originalSize, setOriginalSize] = useState<number | null>(null);
+  const [convertedSize, setConvertedSize] = useState<number | null>(null);
+  const [targetReached, setTargetReached] = useState<boolean | null>(null);
   const { addToHistory } = useHistory();
-
-  const presets = [
-    { name: "Low", value: "low", icon: <Maximize className="w-4 h-4" />, desc: "Faster, mild reduction" },
-    { name: "Medium", value: "medium", icon: <Zap className="w-4 h-4" />, desc: "Balanced compression" },
-    { name: "High", value: "high", icon: <ShieldCheck className="w-4 h-4" />, desc: "Maximum reduction" },
-  ];
+  const maxTargetSizeKB = Math.max(1, Math.ceil((originalSize ?? 1024) / 1024));
 
   const validateFile = useCallback(async (selectedFile: any) => {
     if (selectedFile && selectedFile.type === "application/pdf") {
       setOriginalSize(selectedFile.size);
       setConvertedSize(null);
+      setTargetReached(null);
+      setTargetSizeKB(
+        String(Math.max(1, Math.round((selectedFile.size * 0.75) / 1024))),
+      );
       return {
         isValid: true,
         message: `File "${selectedFile.name}" selected (${(selectedFile.size / 1024).toFixed(1)} KB)`,
@@ -32,9 +32,17 @@ function PdfCompress() {
 
   const onSubmit = async ({ file, setStatusMessage }) => {
     if (!file) throw new Error("Please select a PDF file first.");
+    const targetKB = Number(targetSizeKB);
+    if (!Number.isSafeInteger(targetKB) || targetKB <= 0) {
+      throw new Error("Enter a target output size of at least 1 KB.");
+    }
+
+    const targetBytes = targetKB * 1024;
     setStatusMessage("Compressing PDF in your browser...");
-    const blob = await compressPdf(file, level);
+    const result = await compressPdfToTargetSize(file, targetBytes);
+    const { blob } = result;
     setConvertedSize(blob.size);
+    setTargetReached(result.targetReached);
     const downloadName = file.name.replace(/\.pdf$/i, "_compressed.pdf");
     const historyUrl = URL.createObjectURL(blob);
     downloadBlob(blob, downloadName);
@@ -44,7 +52,11 @@ function PdfCompress() {
       downloadUrl: historyUrl,
       downloadName,
     });
-    toastSuccess(`Success! PDF compressed at ${level} level.`);
+    toastSuccess(
+      result.targetReached
+        ? `PDF compressed to ${formatFileSize(blob.size)} (target ${formatFileSize(targetBytes)}).`
+        : `The target could not be reached while preserving PDF content. Best size: ${formatFileSize(blob.size)} (target ${formatFileSize(targetBytes)}).`,
+    );
   };
 
   const extraFields = ({ file }) => {
@@ -52,28 +64,46 @@ function PdfCompress() {
 
     return (
       <div className="w-full max-w-[500px] mb-8 p-6 bg-white rounded-xl shadow-sm border border-gray-100 text-left">
-        <label className="text-sm font-semibold text-gray-700 flex items-center gap-2 mb-4">
-          <Zap className="w-4 h-4 text-blue-500" />
-          Compression Level
-        </label>
-
-        <div className="grid grid-cols-3 gap-3">
-          {presets.map((p) => (
-            <button
-              key={p.value}
-              type="button"
-              onClick={() => setLevel(p.value)}
-              className={`flex flex-col items-center gap-1 p-3 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
-                level === p.value
-                  ? "bg-blue-50 border-blue-200 text-blue-600"
-                  : "bg-gray-50 border-gray-100 text-gray-500 hover:border-gray-300"
-              }`}
+        <div className="mb-4">
+          <div className="flex justify-between items-center mb-2">
+            <label
+              htmlFor="pdf-target-size"
+              className="text-sm font-semibold text-gray-700 flex items-center gap-2"
             >
-              {p.icon}
-              {p.name}
-              <span className="text-[10px] font-normal text-center">{p.desc}</span>
-            </button>
-          ))}
+              <HardDrive className="w-4 h-4 text-blue-500" />
+              Expected output size
+            </label>
+            <output
+              htmlFor="pdf-target-size"
+              className="text-sm font-bold text-blue-600"
+            >
+              {formatFileSize(Number(targetSizeKB) * 1024)}
+            </output>
+          </div>
+          <input
+            id="pdf-target-size"
+            type="range"
+            min="1"
+            max={maxTargetSizeKB}
+            step="1"
+            value={Math.min(Number(targetSizeKB) || 1, maxTargetSizeKB)}
+            aria-label="Expected output size"
+            aria-valuetext={formatFileSize(Number(targetSizeKB) * 1024)}
+            onChange={(event) => {
+              setTargetSizeKB(event.target.value);
+              setConvertedSize(null);
+              setTargetReached(null);
+            }}
+            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+          />
+          <div className="flex justify-between text-xs text-gray-500">
+            <span>1 KB</span>
+            <span>{formatFileSize(maxTargetSizeKB * 1024)}</span>
+          </div>
+          <p className="mt-2 text-xs text-gray-500">
+            PDF content stays intact. The target is best-effort because some
+            files cannot be reduced to the selected size.
+          </p>
         </div>
 
         {convertedSize && originalSize && (
@@ -96,6 +126,17 @@ function PdfCompress() {
                 </span>
               </div>
             </div>
+            {targetReached !== null && (
+              <p
+                className={`mt-3 text-xs ${targetReached ? "text-green-600" : "text-amber-700"}`}
+                role="status"
+                aria-live="polite"
+              >
+                {targetReached
+                  ? "The selected target was reached."
+                  : "The selected target could not be reached without changing PDF content."}
+              </p>
+            )}
           </div>
         )}
 
@@ -121,7 +162,7 @@ function PdfCompress() {
       maxWidthClass="max-w-[700px]"
       defaultIcon={<FileText className="w-16 h-16" />}
       defaultText="Upload a PDF to compress"
-      supportText="Reduce PDF file size with no extra dependencies"
+      supportText="Set an expected output size and preserve PDF content while compressing in your browser"
       inputId="pdf-compress-input"
     />
   );

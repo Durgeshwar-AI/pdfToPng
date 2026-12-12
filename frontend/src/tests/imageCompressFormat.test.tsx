@@ -14,7 +14,17 @@ vi.mock("../utils/toast", () => ({
   parseApiError: vi.fn(async () => "Request failed"),
 }));
 
-const fetchMock = vi.fn();
+const { compressImageToTargetSize, downloadImage } = vi.hoisted(() => ({
+  compressImageToTargetSize: vi.fn(),
+  downloadImage: vi.fn(() => "blob:compressed"),
+}));
+
+vi.mock("../utils/imageCompression", () => ({
+  compressImageToTargetSize,
+}));
+vi.mock("../utils/browserImage", () => ({
+  downloadImage,
+}));
 
 const renderPage = () =>
   render(
@@ -33,7 +43,7 @@ const selectImage = async () => {
   );
 
   const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-  const file = new File(["fake-image-bytes"], "photo.png", {
+  const file = new File([new Uint8Array(200 * 1024)], "photo.png", {
     type: "image/png",
   });
 
@@ -42,23 +52,15 @@ const selectImage = async () => {
   return await screen.findByRole("button", { name: "WebP" });
 };
 
-const submittedFormData = () => fetchMock.mock.calls[0][1].body as FormData;
-
 describe("Image compress output format", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-
-    (globalThis.URL.createObjectURL as any) = vi.fn(() => "blob:compressed");
-    (globalThis.URL.revokeObjectURL as any) = vi.fn();
-
-    fetchMock.mockResolvedValue({
-      ok: true,
-      blob: async () => new Blob(["compressed"]),
-    });
-    globalThis.fetch = fetchMock as any;
+    compressImageToTargetSize.mockResolvedValue(
+      new Blob(["compressed"], { type: "image/png" }),
+    );
   });
 
-  it("offers every supported output format and defaults to Original", async () => {
+  it("offers output formats and an expected-size slider", async () => {
     renderPage();
     await selectImage();
 
@@ -70,42 +72,31 @@ describe("Image compress output format", () => {
       "aria-pressed",
       "true"
     );
+    expect(
+      screen.getByRole("slider", { name: "Expected output size" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("150 KB")).toBeInTheDocument();
   });
 
-  it("sends the selected format alongside the quality value", async () => {
+  it("uses the selected target size and output format", async () => {
     renderPage();
     const webpButton = await selectImage();
 
     fireEvent.click(webpButton);
     expect(webpButton).toHaveAttribute("aria-pressed", "true");
+    const targetSlider = screen.getByRole("slider", {
+      name: "Expected output size",
+    });
+    fireEvent.change(targetSlider, { target: { value: "80" } });
 
     fireEvent.click(screen.getByRole("button", { name: /compress image/i }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-
-    const formData = submittedFormData();
-    expect(formData.get("format")).toBe("webp");
-    expect(formData.get("quality")).toBe("70");
-  });
-
-  it("defaults to the original format when nothing is picked", async () => {
-    renderPage();
-    await selectImage();
-
-    fireEvent.click(screen.getByRole("button", { name: /compress image/i }));
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(submittedFormData().get("format")).toBe("original");
-  });
-
-  it("explains that the quality slider does not apply to PNG", async () => {
-    renderPage();
-    await selectImage();
-
-    expect(screen.queryByText(/lossless format/i)).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "PNG" }));
-
-    expect(await screen.findByText(/lossless format/i)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(compressImageToTargetSize).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "photo.png" }),
+        "image/webp",
+        80 * 1024,
+      ),
+    );
   });
 });

@@ -1,11 +1,12 @@
 import { useCallback, useState } from "react";
 import ToolPageTemplate from "../components/ToolPageTemplate";
-import { Sliders, Zap, ShieldCheck, Maximize, FileImage } from "lucide-react";
+import { FileImage, HardDrive, Sliders } from "lucide-react";
 import {
   formatFileSize,
   calculateSavedPercentage,
 } from "../utils/fileSizeFormatter";
-import { downloadImage, getImageDimensions, renderImage } from "../utils/browserImage";
+import { downloadImage } from "../utils/browserImage";
+import { compressImageToTargetSize } from "../utils/imageCompression";
 import { useHistory } from "../context/history-context";
 import { toastSuccess } from "../utils/toast";
 
@@ -20,21 +21,20 @@ const OUTPUT_FORMATS = [
 type OutputFormat = (typeof OUTPUT_FORMATS)[number]["value"];
 
 function ImageCompress() {
-  const [quality, setQuality] = useState(70);
+  const [targetSizeKB, setTargetSizeKB] = useState("100");
   const [outputFormat, setOutputFormat] = useState<OutputFormat>("original");
   const [originalSize, setOriginalSize] = useState<number | null>(null);
   const [convertedSize, setConvertedSize] = useState<number | null>(null);
-  const [, setUploadedFile] = useState<File | null>(null);
   const { addToHistory } = useHistory();
-
-  // PNG is lossless, so the backend ignores the quality value for it.
-  const isLossless = outputFormat === "png";
+  const maxTargetSizeKB = Math.max(1, Math.ceil((originalSize ?? 1024) / 1024));
 
   const validateFile = useCallback(async (selectedFile: any) => {
     if (selectedFile && selectedFile.type.startsWith("image/")) {
       setOriginalSize(selectedFile.size);
       setConvertedSize(null);
-      setUploadedFile(selectedFile);
+      setTargetSizeKB(
+        String(Math.max(1, Math.round((selectedFile.size * 0.75) / 1024))),
+      );
 
       return {
         isValid: true,
@@ -50,28 +50,19 @@ function ImageCompress() {
     };
   }, []);
 
-  const presets = [
-    { name: "Max Compression", quality: 20, icon: <Zap className="w-4 h-4" /> },
-    {
-      name: "Web Optimized",
-      quality: 60,
-      icon: <Maximize className="w-4 h-4" />,
-    },
-    {
-      name: "High Quality",
-      quality: 90,
-      icon: <ShieldCheck className="w-4 h-4" />,
-    },
-  ];
-
   const onSubmit = async ({ file, setStatusMessage }) => {
     if (!file) throw new Error("Please select an image file first.");
+    const targetKB = Number(targetSizeKB);
+    if (!Number.isSafeInteger(targetKB) || targetKB <= 0) {
+      throw new Error("Enter a target output size of at least 1 KB.");
+    }
+
     setStatusMessage("Compressing image in your browser...");
-    const { width, height } = await getImageDimensions(file);
     const mimeType = outputFormat === "original"
       ? (file.type === "image/webp" || file.type === "image/png" ? file.type : "image/jpeg")
       : `image/${outputFormat}`;
-    const blob = await renderImage(file, width, height, undefined, mimeType, quality / 100);
+    const targetBytes = targetKB * 1024;
+    const blob = await compressImageToTargetSize(file, mimeType, targetBytes);
     setConvertedSize(blob.size);
     const extension = outputFormat === "original"
       ? (mimeType === "image/webp" ? "webp" : mimeType === "image/png" ? "png" : "jpg")
@@ -79,7 +70,12 @@ function ImageCompress() {
     const downloadName = file.name.replace(/\.[^.]+$/, `_compressed.${extension}`);
     const historyUrl = downloadImage(blob, downloadName);
     addToHistory({ fileName: file.name, conversionType: "Image Compressor", downloadUrl: historyUrl, downloadName });
-    toastSuccess(isLossless ? "Image optimized as PNG." : `Image compressed with ${quality}% quality.`);
+    const resultMessage = `Image compressed to ${formatFileSize(blob.size)} (target ${formatFileSize(targetBytes)}).`;
+    toastSuccess(
+      blob.size > targetBytes
+        ? `${resultMessage} The target could not be reached without further quality or dimension loss.`
+        : resultMessage,
+    );
   };
 
   const extraFields = ({ file }: { file: File | null }) => {
@@ -117,57 +113,46 @@ function ImageCompress() {
           </div>
         </fieldset>
 
-        <div className="flex justify-between items-center mb-4">
-          <label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-blue-500" />
-            Compression Quality: {quality}%
-          </label>
-          <span
-            className={`text-xs font-bold px-2 py-1 rounded-full ${
-              quality < 30
-                ? "bg-red-100 text-red-600"
-                : quality < 70
-                  ? "bg-yellow-100 text-yellow-600"
-                  : "bg-green-100 text-green-600"
-            }`}
-          >
-            {quality < 30 ? "Low" : quality < 70 ? "Medium" : "High"}
-          </span>
-        </div>
-
-        <input
-          type="range"
-          min="1"
-          max="100"
-          value={quality}
-          onChange={(e) => setQuality(parseInt(e.target.value))}
-          className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600 mb-6"
-        />
-
-        <div className="grid grid-cols-3 gap-3">
-          {presets.map((p) => (
-            <button
-              key={p.name}
-              type="button"
-              onClick={() => setQuality(p.quality)}
-              className={`flex flex-col items-center gap-1 p-2 rounded-lg text-[10px] font-bold transition-all border cursor-pointer ${
-                quality === p.quality
-                  ? "bg-blue-50 border-blue-200 text-blue-600"
-                  : "bg-gray-50 border-gray-100 text-gray-500 hover:border-gray-300"
-              }`}
+        <div className="mb-4">
+          <div className="flex justify-between items-center mb-2">
+            <label
+              htmlFor="image-target-size"
+              className="text-sm font-semibold text-gray-700 flex items-center gap-2"
             >
-              {p.icon}
-              {p.name}
-            </button>
-          ))}
-        </div>
-
-        {isLossless && (
-          <p className="mt-4 text-xs text-gray-500">
-            PNG is a lossless format, so the quality setting is ignored — the
-            image is re-encoded with optimized compression instead.
+              <HardDrive className="w-4 h-4 text-blue-500" />
+              Expected output size
+            </label>
+            <output
+              htmlFor="image-target-size"
+              className="text-sm font-bold text-blue-600"
+            >
+              {formatFileSize(Number(targetSizeKB) * 1024)}
+            </output>
+          </div>
+          <input
+            id="image-target-size"
+            type="range"
+            min="1"
+            max={maxTargetSizeKB}
+            step="1"
+            value={Math.min(Number(targetSizeKB) || 1, maxTargetSizeKB)}
+            aria-label="Expected output size"
+            aria-valuetext={formatFileSize(Number(targetSizeKB) * 1024)}
+            onChange={(event) => {
+              setTargetSizeKB(event.target.value);
+              setConvertedSize(null);
+            }}
+            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+          />
+          <div className="flex justify-between text-xs text-gray-500">
+            <span>1 KB</span>
+            <span>{formatFileSize(maxTargetSizeKB * 1024)}</span>
+          </div>
+          <p className="mt-2 text-xs text-gray-500">
+            The final size is approximate. Dimensions are reduced only when
+            needed to get closer to the target.
           </p>
-        )}
+        </div>
 
         {/* File Size Comparison Display */}
         {convertedSize && originalSize && (
@@ -228,7 +213,7 @@ function ImageCompress() {
   return (
     <ToolPageTemplate
       title="Image Compressor"
-      description="Reduce image file size while maintaining quality, with an optional output format"
+      description="Set a target output size and choose an image format"
       accept="image/*"
       validateFile={validateFile}
       onSubmit={onSubmit}
@@ -238,7 +223,7 @@ function ImageCompress() {
       maxWidthClass="max-w-[700px]"
       defaultIcon={<Sliders className="w-16 h-16" />}
       defaultText="Upload image for compression"
-      supportText="Adjust quality, pick an output format, and reduce file size in your browser"
+      supportText="Choose an expected output size and compress your image in your browser"
       inputId="compress-input"
     />
   );

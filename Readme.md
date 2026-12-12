@@ -25,7 +25,7 @@ This project is a comprehensive full‑stack web app for doing simple, local fil
 **Image Tools:**
 
 - Convert images to WebP, JPG, PNG, and SVG
-- Compress images with adjustable quality and a choice of output format (JPEG, WebP, PNG)
+- Compress images to an approximate target output size with a choice of format (JPEG, WebP, PNG)
 - Resize images
 - Rotate or flip images
 - Remove the background from images
@@ -80,7 +80,7 @@ The following tools process files entirely on the user's device and do not call 
 
 - Protect PDF
 - PPTX to PDF
-- PDF Compressor
+- PDF Compressor with a best-effort target size while preserving PDF content
 - Unlock PDF
 - PDF Sign
 - Remove Background
