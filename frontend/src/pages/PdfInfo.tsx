@@ -289,7 +289,7 @@ function PdfInfo() {
         <div className="w-full mt-8 text-left animate-in fade-in slide-in-from-bottom-4 duration-300">
           {/* File name */}
           <p className="text-xs text-gray-400 font-mono mb-4 truncate" title={info.file_name}>
-            📄 {info.file_name}
+            {info.file_name}
           </p>
 
           {/* Primary stats grid */}

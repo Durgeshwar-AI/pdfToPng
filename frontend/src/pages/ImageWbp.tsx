@@ -55,7 +55,7 @@ function ImageWbp() {
       <div className="w-full max-w-[500px] mb-8 p-6 bg-white rounded-xl shadow-sm border border-gray-100 text-left">
         {(convertedSize && originalSize) && (
           <div>
-            <h4 className="text-sm font-semibold text-gray-700 mb-3">📊 File Size Comparison</h4>
+            <h4 className="text-sm font-semibold text-gray-700 mb-3">File Size Comparison</h4>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-gray-500">Original:</span>

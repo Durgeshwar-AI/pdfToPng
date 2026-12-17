@@ -154,7 +154,7 @@ export default function PdfSplit() {
   const deletePage = (e, pageNum) => {
     e.stopPropagation();
     setDeletedPages((prev) => new Set(prev).add(pageNum));
-    toast(`Page ${pageNum} removed from output`, { icon: "🗑️" });
+    toast(`Page ${pageNum} removed from output`);
   };
 
   const restorePage = (e, pageNum) => {
@@ -164,7 +164,7 @@ export default function PdfSplit() {
       next.delete(pageNum);
       return next;
     });
-    toast(`Page ${pageNum} restored`, { icon: "↩️" });
+    toast(`Page ${pageNum} restored`);
   };
 
   const handleSplit = async () => {

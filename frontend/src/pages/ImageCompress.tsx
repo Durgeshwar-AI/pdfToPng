@@ -158,7 +158,7 @@ function ImageCompress() {
         {convertedSize && originalSize && (
           <div className="mt-6 pt-4 border-t border-gray-200">
             <h4 className="text-sm font-semibold text-gray-700 mb-3">
-              📊 File Size Comparison
+              File Size Comparison
             </h4>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">

@@ -219,7 +219,7 @@ const Sidebar = ({ activeTab, isMobileMenuOpen, isMobile, onClose }) => {
     <Clock className="w-5 h-5 shrink-0" />
     {!isCollapsed && (
       <div className="flex-1 text-left">
-        <div className="font-semibold">🕐 History</div>
+        <div className="font-semibold">History</div>
         <div className="text-xs opacity-75 mt-0.5">Recent conversions</div>
       </div>
     )}
